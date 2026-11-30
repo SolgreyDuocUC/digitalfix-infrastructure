@@ -101,12 +101,14 @@ remove_duckdns_cron() {
   fi
 }
 
-# Espera a que los servicios con Oracle terminen de arrancar. Falla si alguno
-# reporta un error ORA- durante el arranque o no arranca a tiempo.
+# Espera a que los servicios con Oracle terminen de arrancar. Un ORA- en el
+# arranque suele ser transitorio (Autonomous DB despertando o varios handshakes
+# TLS a la vez) y el contenedor se reinicia solo (restart: unless-stopped), asi
+# que se sigue esperando. Solo falla si alguno no arranca antes del plazo.
 verify_oracle() {
   local pending="ms-login-service ms-user-service ms-catalog-service ms-workorders-service"
   local deadline=$((SECONDS + ORACLE_WAIT_SECONDS))
-  local container logs still
+  local container logs still ora
 
   while [ -n "$pending" ]; do
     still=""
@@ -114,10 +116,11 @@ verify_oracle() {
       logs="$(docker logs --since "$(docker inspect -f '{{.State.StartedAt}}' "$container")" "$container" 2>&1 || true)"
       if grep -qE 'Started [A-Za-z]+ in ' <<<"$logs"; then
         echo "    $container arriba"
-      elif grep -m1 'ORA-' <<<"$logs"; then
-        echo "ERROR: $container no se conecta a Oracle" >&2
-        return 1
       else
+        ora="$(grep -m1 'ORA-' <<<"$logs" || true)"
+        if [ -n "$ora" ]; then
+          echo "    $container reintentando Oracle: ${ora:0:160}"
+        fi
         still="$still $container"
       fi
     done
@@ -126,6 +129,10 @@ verify_oracle() {
     if [ -n "$pending" ]; then
       if [ "$SECONDS" -ge "$deadline" ]; then
         echo "ERROR: no arrancaron a tiempo:$pending" >&2
+        for container in $pending; do
+          echo "---- ultimos logs de $container" >&2
+          docker logs --tail 30 "$container" 2>&1 | grep -E 'ORA-|ERROR|Caused by' >&2 || true
+        done
         return 1
       fi
       sleep 10
