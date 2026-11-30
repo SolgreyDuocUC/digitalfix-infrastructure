@@ -1,0 +1,3 @@
+api.tu-dominio.com {
+    reverse_proxy digitalfix-bff-gateway:8090
+}

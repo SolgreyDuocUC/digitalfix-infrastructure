@@ -21,7 +21,7 @@
 networks:
   digitalfix-net:
     name: digitalfix-net
-    driver: bridge
+    external: true
 
 volumes:
   kafka-data:
