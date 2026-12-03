@@ -18,9 +18,10 @@ El acceso a la plataforma se realiza mediante login corporativo con Azure AD (ID
 
 | Rol | Responsabilidad |
 |---|---|
-| Admin | Administra el catalogo de servicios/repuestos y visualiza los KPIs de la red. |
-| Supervisor (Operador) | Acepta ordenes, asigna tecnico y cierra el trabajo. |
-| Cliente | Crea y hace seguimiento de sus ordenes de mantencion. |
+| Admin / Superadmin | Administra usuarios, técnicos, catálogo de servicios/repuestos, cuadrillas y visualiza KPIs. |
+| Supervisor (Operador) | Acepta, edita, anula/elimina órdenes, asigna cuadrillas, reenvía confirmaciones y cierra el trabajo. |
+| Técnico | Portal operativo de mínimo privilegio (JWT local HS256): toma trabajos disponibles, inicia/cierra atenciones de su cuadrilla, agenda trabajos derivados y solicita repuestos (reposición/reserva con IVA incluido). |
+| Cliente | Crea órdenes en el portal público, sigue su estado en tiempo real vía link único (Kafka SSE), edita contacto/dirección o cancela su orden. |
 | Auditor | Consulta el timeline de eventos. Acceso de solo lectura. |
 
 ### 1.2 Flujo de llamadas seguras
@@ -64,9 +65,11 @@ Cada repositorio mantiene su propio ciclo de vida (build, test, deploy), su prop
 ### 2.1 Estado de integracion de componentes
 
 Ya incorporados y activos en `main`:
-- BFF Gateway (`digitalfix-bff-gateway`) con validación JWT y enrutamiento por roles.
+- BFF Gateway (`digitalfix-bff-gateway`) con validación dual JWT (Entra ID RS256 + JWT local HS256 para técnicos y clientes) y enrutamiento por roles.
 - Administrador centralizado de RabbitMQ (`digitalfix-ms-admin-queues`) en clúster de 2 nodos.
-- Streaming en Apache Kafka (`apache/kafka:3.9.0`): productor `KafkaEventosProducer` en `digitalfix-ms-workorders` y consumidor `WorkOrderKafkaListener` en `digitalfix-ms-report` sobre el tópico `workorders.events`.
+- Streaming en Apache Kafka (`apache/kafka:3.9.0`): productor `KafkaEventosProducer` en `digitalfix-ms-workorders`, consumidor `WorkOrderKafkaListener` en `digitalfix-ms-report` y consumidor SSE `SeguimientoSseRegistry` para seguimiento público en tiempo real (`/seguimiento/{token}`).
+- Portal Operativo de Técnicos (`/tecnico`) con acceso sin Entra ID, configuración de clave por correo, toma de trabajos disponibles, cierre con facturación de reposición y reserva con IVA incluido, y notificación por correo al asignar cuadrilla.
+- Gestión completa de OTs en administración: edición acotada (correo, dirección, observaciones y servicios sin alterar cliente/RUN), anulación, eliminación y reenvío de confirmación con modal de verificación de correo.
 
 Pendiente opcional / evolución futura:
 - AWS API Gateway con JWT Authorizer delante del BFF (actualmente cubierto por Caddy HTTPS + BFF Gateway en Contabo).
