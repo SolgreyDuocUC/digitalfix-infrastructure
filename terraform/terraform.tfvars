@@ -32,7 +32,7 @@ frontend_port = 4200
 bff_port      = 8090
 
 # --- Base de Datos Oracle Autonomous ---
-spring_datasource_url      = "jdbc:oracle:thin:@clx44joct2djmlz9_high?TNS_ADMIN=./wallet"
+spring_datasource_url      = "jdbc:oracle:thin:@clx44joct2djmlz9_tp?TNS_ADMIN=./wallet"
 spring_datasource_username = "ADMIN"
 spring_datasource_password = "Anastasia1106."   # <-- cambiar si es necesario
 
