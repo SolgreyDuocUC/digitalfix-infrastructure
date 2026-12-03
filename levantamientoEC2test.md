@@ -44,6 +44,18 @@ curl -s -o /dev/null -w 'api: %{http_code}\n' https://digitalfix.duckdns.org/api
 
 Debe imprimir `web: 200` y `api: 401`. Luego entra a la URL e inicia sesión.
 
+## Despliegues
+
+Se hacen desde `main`. Con `EC2_HOST` al día, un push despliega solo:
+
+| Push a `main` en | Resultado |
+|---|---|
+| `digitalfix-frontend` | Despliega el frontend |
+| `digitalfix-ms-*` o `digitalfix-bff-gateway` | Despliega ese servicio |
+| `digitalfix-infrastructure` (script, compose o `mq/`) | Aplica la configuración, sin compilar |
+
+A mano: Actions, **Deploy Backend to AWS EC2**, **Run workflow**. Tarda varios minutos: espera a que los 4 servicios con Oracle arranquen, y el workflow queda en rojo si alguno falla.
+
 ## Si algo falla
 
 | Síntoma | Solución |

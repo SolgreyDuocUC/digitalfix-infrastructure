@@ -18,9 +18,10 @@ El acceso a la plataforma se realiza mediante login corporativo con Azure AD (ID
 
 | Rol | Responsabilidad |
 |---|---|
-| Admin | Administra el catalogo de servicios/repuestos y visualiza los KPIs de la red. |
-| Supervisor (Operador) | Acepta ordenes, asigna tecnico y cierra el trabajo. |
-| Cliente | Crea y hace seguimiento de sus ordenes de mantencion. |
+| Admin / Superadmin | Administra usuarios, técnicos, catálogo de servicios/repuestos, cuadrillas y visualiza KPIs. |
+| Supervisor (Operador) | Acepta, edita, anula/elimina órdenes, asigna cuadrillas, reenvía confirmaciones y cierra el trabajo. |
+| Técnico | Portal operativo de mínimo privilegio (JWT local HS256): toma trabajos disponibles, inicia/cierra atenciones de su cuadrilla, agenda trabajos derivados y solicita repuestos (reposición/reserva con IVA incluido). |
+| Cliente | Crea órdenes en el portal público, sigue su estado en tiempo real vía link único (Kafka SSE), edita contacto/dirección o cancela su orden. |
 | Auditor | Consulta el timeline de eventos. Acceso de solo lectura. |
 
 ### 1.2 Flujo de llamadas seguras
@@ -30,9 +31,9 @@ El flujo de toda peticion autenticada hacia el backend es siempre el mismo:
 ```
 Cliente (Angular + MSAL) -> JWT -> [AWS API Gateway] -> digitalfix-bff-gateway -> microservicio de dominio
                                                                                    |
-                                     ms-workorders --(eventos)--> RabbitMQ --> ms-notify
-                                                                     ^
-                                                ms-admin-queues -----+ (administra la topologia)
+                     ms-workorders --HTTP--> ms-admin-queues <--AMQP--> RabbitMQ
+                                                   |  (topologia, publicacion, listeners, reintentos, DLQ)
+                                                   +--HTTP--> ms-notify (correo, despacho, informe)
 ```
 
 - **BFF (`digitalfix-bff-gateway`, puerto 8090):** unica puerta de entrada del frontend. Valida la firma, el issuer, el audience y la vigencia del JWT de Entra ID, exige el scope `access_as_user`, aplica la autorizacion por rol y enruta por la red interna `digitalfix-net`.
@@ -52,25 +53,26 @@ El sistema se desarrolla bajo una estrategia multi-repo: un repositorio por cada
 | [digitalfix-ms-login](https://github.com/Blacknight3648/digitalfix-ms-login.git) | Blacknight3648 | Spring Boot + Oracle | Autenticacion/sesion de aplicacion e integracion con el flujo de identidad; auditoria de intentos de login. | `/api/v1/login/*`, `/api/v1/audit/*` |
 | [digitalfix-bff-gateway](https://github.com/SolgreyDuocUC/digitalfix-bff-gateway.git) | SolgreyDuocUC | Spring Boot + Spring Security | BFF / gateway: valida el JWT y el rol, y enruta a los microservicios. | Publica: `:8090/api/**` |
 | [digitalfix-ms-user](https://github.com/Blacknight3648/digitalfix-ms-user.git) | Blacknight3648 | Spring Boot + Oracle | Usuarios, roles, empresas y areas; aprovisionamiento en el primer login. | `/api/user/*` |
-| [digitalfix-ms-workorders](https://github.com/Blacknight3648/digitalfix-ms-workorders.git) | Blacknight3648 | Spring Boot + Oracle + RabbitMQ | Ordenes de trabajo y de servicio, clientes, proveedores, cuadrillas, catalogo de servicios, regiones y comunas. **Productor** de eventos. | `/api/ordenes-trabajo/*`, `/api/clientes/*`, `/api/servicios/*`, ... |
-| [digitalfix-ms-notify](https://github.com/Blacknight3648/digitalfix-ms-notify.git) | Blacknight3648 | Spring Boot + RabbitMQ | **Consumidor** de colas: correos, tickets de despacho e informes; DLQ. | Interna: `/api/v1/listeners` |
-| [digitalfix-ms-admin-queues](https://github.com/Blacknight3648/digitalfix-ms-admin-queues.git) | Blacknight3648 | Spring Boot + Spring AMQP | **Administrador** de RabbitMQ: colas, exchanges, bindings y listeners. | `/api/v1/queues`, `/exchanges`, `/bindings`, `/listeners` (via BFF, SUPERADMIN) |
+| [digitalfix-ms-workorders](https://github.com/Blacknight3648/digitalfix-ms-workorders.git) | Blacknight3648 | Spring Boot + Oracle + Kafka | Ordenes de trabajo y de servicio, clientes, proveedores, cuadrillas, catalogo de servicios, regiones y comunas. **Productor dual** de eventos: HTTP a `ms-admin-queues` (RabbitMQ) y **productor Kafka** hacia `workorders.events` (`KafkaEventosProducer`). | `/api/ordenes-trabajo/*`, `/api/clientes/*`, `/api/servicios/*`, ... |
+| [digitalfix-ms-notify](https://github.com/Blacknight3648/digitalfix-ms-notify.git) | Blacknight3648 | Spring Boot | Logica de negocio de las comunicaciones: correos, tickets de despacho e informes. Sin RabbitMQ: recibe los mensajes de ms-admin-queues. | Interna: `/internal/v1/notificaciones/*` |
+| [digitalfix-ms-admin-queues](https://github.com/Blacknight3648/digitalfix-ms-admin-queues.git) | Blacknight3648 | Spring Boot + Spring AMQP | **Mensajeria centralizada**: unico servicio conectado a RabbitMQ. Topologia, publicacion de eventos, listeners con entrega HTTP a los destinos, reintentos y DLQ, y administracion. | `/api/v1/queues`, `/exchanges`, `/bindings`, `/listeners` (via BFF, SUPERADMIN); interna: `/internal/v1/eventos/{flujo}` |
 | [digitalfix-ms-catalog](https://github.com/SolgreyDuocUC/digitalfix-ms-catalog.git) | SolgreyDuocUC | Spring Boot + Oracle | CRUD de servicios tecnicos, tarifas y stock de repuestos. | `/api/catalog/*` |
-| [digitalfix-ms-report](https://github.com/SolgreyDuocUC/digitalfix-ms-report.git) | SolgreyDuocUC | Spring Boot + Kafka + Oracle | Consumidor de eventos; agregaciones y KPIs de lectura. | `/api/report/*` (solo lectura) |
+| [digitalfix-ms-report](https://github.com/SolgreyDuocUC/digitalfix-ms-report.git) | SolgreyDuocUC | Spring Boot + Kafka + Oracle | **Consumidor Kafka** (`WorkOrderKafkaListener` en `workorders.events`); agregaciones y KPIs de lectura en tiempo real. | `/api/report/*` (solo lectura) |
 | [digitalfix-ms-audit](https://github.com/SolgreyDuocUC/digitalfix-ms-audit.git) | SolgreyDuocUC | Spring Boot + Kafka + Oracle | Consumidor de eventos; persistencia y consulta del timeline. | `/api/audit/*` (solo lectura) |
 
-Cada repositorio mantiene su propio ciclo de vida (build, test, deploy), su propio `README.md` con el detalle de endpoints, variables de entorno y forma de levantarlo localmente, y su propia rama `main` protegida.
+Cada repositorio mantiene su propio ciclo de vida (build, test, deploy), su propio `README.md` con el detalle de endpoints, variables de entorno y forma de levantarlo localmente, y su propia rama `main` protegida. La documentación de gestión del proyecto bajo enfoque PMBOK está disponible en [`docs/PMBOK.md`](docs/PMBOK.md).
 
-### 2.1 Componentes pendientes
+### 2.1 Estado de integracion de componentes
 
-Ya incorporados: el BFF (`digitalfix-bff-gateway`) y el administrador de RabbitMQ (`digitalfix-ms-admin-queues`).
+Ya incorporados y activos en `main`:
+- BFF Gateway (`digitalfix-bff-gateway`) con validación dual JWT (Entra ID RS256 + JWT local HS256 para técnicos y clientes) y enrutamiento por roles.
+- Administrador centralizado de RabbitMQ (`digitalfix-ms-admin-queues`) en clúster de 2 nodos.
+- Streaming en Apache Kafka (`apache/kafka:3.9.0`): productor `KafkaEventosProducer` en `digitalfix-ms-workorders`, consumidor `WorkOrderKafkaListener` en `digitalfix-ms-report` y consumidor SSE `SeguimientoSseRegistry` para seguimiento público en tiempo real (`/seguimiento/{token}`).
+- Portal Operativo de Técnicos (`/tecnico`) con acceso sin Entra ID, configuración de clave por correo, toma de trabajos disponibles, cierre con facturación de reposición y reserva con IVA incluido, y notificación por correo al asignar cuadrilla.
+- Gestión completa de OTs en administración: edición acotada (correo, dirección, observaciones y servicios sin alterar cliente/RUN), anulación, eliminación y reenvío de confirmación con modal de verificación de correo.
 
-Pendientes segun la pauta del caso semestral:
-
-- AWS API Gateway con JWT Authorizer delante del BFF (despliegue en AWS).
-- Un microservicio o modulo administrador de Kafka (junto con ms-report y ms-audit).
-
-Estos componentes se agregaran como repositorios adicionales (o como modulos dentro de uno existente, segun defina el equipo) conforme lo exija cada evaluacion. Cuando se incorporen, deben agregarse a la tabla anterior y al tablero Kanban unico del proyecto.
+Pendiente opcional / evolución futura:
+- AWS API Gateway con JWT Authorizer delante del BFF (actualmente cubierto por Caddy HTTPS + BFF Gateway en Contabo).
 
 ## 3. Estructura de este repositorio
 
@@ -121,29 +123,31 @@ Roles en la mensajeria:
 
 | Rol | Componente | Detalle |
 |---|---|---|
-| Productor | `ms-workorders` | Publica en `cmd.direct` despues del commit de la transaccion: OT creada o cambio de estado (`email.send`), cuadrilla asignada (`dispatch.ticket`), OT cerrada (`report.gen`). |
-| Consumidor | `ms-notify` | Declara la topologia (`RabbitMQConfig`). Tiene un `@RabbitListener` por dominio, con ACK manual. Ante un error definitivo hace NACK y el mensaje va a la DLQ; ante un error transitorio reintenta hasta 3 veces (`x-retry-count`) y despues lo envia a la DLQ. |
-| Administrador | `ms-admin-queues` | API REST para colas, exchanges y bindings, con control de listeners. Protege `q.cmd.*` y `cmd.*` contra el borrado. Se usa desde el panel **Mensajeria** del frontend (SUPERADMIN). |
+| Mensajeria centralizada | `ms-admin-queues` | **Unico servicio conectado a RabbitMQ.** Declara la topologia (`TopologiaRabbitConfig`, desde `app.rabbitmq`), publica los eventos que recibe por `POST /internal/v1/eventos/{flujo}` (espera el publisher confirm), consume cada cola con ACK manual y entrega el mensaje por HTTP al destino del flujo. Respuesta 4xx del destino: NACK y DLQ; 5xx o sin respuesta: reintenta hasta 3 veces (`x-retry-count`) y despues DLQ. Tambien expone la API de colas, exchanges, bindings y listeners (panel **Mensajeria**, SUPERADMIN) y protege `q.cmd.*` y `cmd.*` contra el borrado. |
+| Productor | `ms-workorders` | Solo negocio: despues del commit entrega a ms-admin-queues los avisos de la OT (flujo `email` con el estado como subtipo, `dispatch` al asignar cuadrilla, `report` al cerrar). No conoce colas ni exchanges. |
+| Destino | `ms-notify` | Solo negocio: recibe los mensajes en `/internal/v1/notificaciones/{email,despacho,informe}` y responde 2xx/4xx/5xx segun el resultado. |
 
 En la plataforma centralizada el broker es un clúster de 2 nodos del `docker-compose.yml` raiz: `rabbitmq` (`rabbit@rabbitmq-node1`, al que conectan los microservicios) y `rabbitmq-node2` (`rabbit@rabbitmq-node2`):
 - Clúster: peer discovery `classic_config` (`mq/rabbitmq-cluster.conf`) y Erlang cookie compartida (`RABBITMQ_ERLANG_COOKIE`). Verificación: `docker exec digitalfix-rabbitmq-node1 rabbitmqctl cluster_status`.
-- Colas quorum: las 6 colas de ms-notify se replican en ambos nodos. Con 2 nodos, si cae uno las colas se detienen hasta que vuelva (la mayoría es 2/2), pero no se pierden mensajes.
-- Failover del cliente: ms-notify, ms-workorders y ms-admin-queues conectan con `RABBITMQ_ADDRESSES=rabbitmq-node1:5672,rabbitmq-node2:5672` y se reconectan al otro nodo si cae el suyo.
+- Colas quorum: las 6 colas de la topologia se replican en ambos nodos. Con 2 nodos, si cae uno las colas se detienen hasta que vuelva (la mayoría es 2/2), pero no se pierden mensajes.
+- Failover del cliente: ms-admin-queues (unico cliente AMQP) conecta con `RABBITMQ_ADDRESSES=rabbitmq-node1:5672,rabbitmq-node2:5672` y se reconecta al otro nodo si cae el suyo.
 - AMQP 5672: solo dentro de `digitalfix-net`.
 - Consola de administracion: publicada solo en `127.0.0.1:15672` (node1) y `127.0.0.1:15673` (node2). En la nube se abre por tunel SSH (`ssh -L 15672:localhost:15672 usuario@servidor`).
 - Credenciales: `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` del `.env`.
 
 ## 6. Streaming y auditoria (Apache Kafka)
 
-Directorio: `kafka/`
+Servicio en `docker-compose.yml`: `kafka` (`apache/kafka:3.9.0`, modo KRaft, puerto interno `kafka:9092`, host `127.0.0.1:9094`).
 
-Plataforma de streaming de eventos de negocio orientada a la analitica en tiempo real y a la persistencia inmutable de auditoria (event sourcing).
+Flujo implementado en `main`:
+- **Productor (`digitalfix-ms-workorders`)**: `OrdenTrabajoEventosListener` (`@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`) invoca a `KafkaEventosProducer` (`config/KafkaProducerConfig.java` + `integration/kafka/KafkaEventosProducer.java`), el cual publica `WorkOrderKafkaEvent` en el tópico **`workorders.events`** usando `orderId` como partition key (`digitalfix.kafka.enabled=true` por defecto).
+- **Consumidor (`digitalfix-ms-report`)**: `WorkOrderKafkaListener` (`@KafkaListener` sobre `workorders.events`, grupo `report-kpi-group`) procesa los eventos y actualiza los KPIs operacionales en tiempo real.
 
-| Topico | Particiones | Replicas | Politica | Retencion | Proposito |
-|---|---|---|---|---|---|
-| `workorders.events` | 3 | 3 | delete | 3-7 dias | Fuente de verdad de eventos de la orden de trabajo. Alimenta reporteria y auditoria. |
-| `audit.timeline` | 3 | 3 | compact,delete | 14-30 dias | Historial de quien, que, cuando y desde donde. |
-| `*.DLT` (por consumidor) | 3 | 3 | delete | 7-14 dias | Mensajes que fallaron tras N reintentos, con metadatos de error. |
+| Topico | Particiones | Replicas | Politica | Retencion | Productor / Consumidor | Proposito |
+|---|---|---|---|---|---|---|
+| `workorders.events` | 3 | 1 (local/VPS) | delete | 3-7 dias | Productor: `ms-workorders` / Consumidor: `ms-report` | Fuente de verdad de eventos de la orden de trabajo (`WORK_ORDER_CREATED`, `CREW_DISPATCH_ASSIGNED`, `WORK_ORDER_STATUS_CHANGED`). |
+| `audit.timeline` | 3 | 1 | compact,delete | 14-30 dias | `ms-audit` | Historial de quien, que, cuando y desde donde. |
+| `*.DLT` (por consumidor) | 3 | 1 | delete | 7-14 dias | Consumidores Kafka | Mensajes que fallaron tras N reintentos, con metadatos de error. |
 
 ## 7. Instrucciones de ejecucion de la infraestructura local
 
@@ -188,8 +192,8 @@ Contenedores que se levantan (red `digitalfix-net`):
 | `digitalfix-rabbitmq-node2` | `127.0.0.1:15673` (consola) | 5672 / 15672 | Broker, nodo 2 del clúster |
 | `ms-login-service` | — | 8081 | Sesion y auditoria de accesos |
 | `ms-user-service` | — | 8082 | Usuarios y roles |
-| `ms-digitalfix-notify` | — | 8083 | Consumidor de colas |
-| `ms-admin-queues` | — | 8084 | Administrador de RabbitMQ |
+| `ms-digitalfix-notify` | — | 8083 | Correos, despacho e informes (recibe de ms-admin-queues) |
+| `ms-admin-queues` | — | 8084 | Mensajeria centralizada (RabbitMQ) |
 | `ms-workorders-service` | — | 8080 | Ordenes de trabajo (productor) |
 | `ms-catalog-service` | — | 8080 | Catalogo (en desarrollo) |
 
@@ -397,6 +401,7 @@ El equipo gestiona todo el desarrollo del proyecto semestral con Kanban sobre Gi
 ## 10. Estandares operativos
 
 - Seguridad de credenciales: no almacenar secretos productivos en ningun repositorio. En entornos productivos (AWS EC2) las credenciales se suministran mediante variables de entorno del sistema o AWS Secrets Manager.
-- Segregacion de despliegue: la separacion en carpetas (`apps`, `kafka`, `mq`) permite desplegar cada componente de manera independiente en instancias EC2 especificas (`ec2-apps`, `ec2-kafka`, `ec2-mq`) o en un entorno de desarrollo local consolidado.
+- Segregacion de despliegue: la separacion en carpetas (`apps`, `kafka`, `mq`) permite desplegar cada componente de manera independiente en instancias EC2 especificas (`ec2-apps`, `ec2-kafka`, `ec2-mq`) o en un entorno de  Desarrpolladores: DUOC UC
+desarrollo local consolidado.
 - Red interna: todo nuevo contenedor o servicio agregado debe asociarse explicitamente a la red `digitalfix-net` para garantizar la resolucion DNS y conectividad entre microservicios y brokers.
 - Trazabilidad: todo Pull Request mergeado debe estar vinculado a un Issue, verificable directamente en GitHub; no se aceptan cierres manuales de tarjetas sin codigo asociado.
