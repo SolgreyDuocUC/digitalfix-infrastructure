@@ -6,7 +6,7 @@ Este documento consolida la arquitectura, el alcance, las comunicaciones entre m
 
 ## 1. Gestión de la Integración y Acta de Constitución
 
-- **Proyecto:** DigitalFix — Plataforma corporativa y portal de clientes para gestión de órdenes de trabajo eléctricas y *field service*.
+- **Proyecto:** DigitalFix — Plataforma corporativa para gestión de órdenes de trabajo eléctricas y *field service*.
 - **Equipo responsable:** Solgrey Medina (`SolgreyDuocUC`) y Cristopher (`Blacknight3648`).
 - **Repositorio orquestador:** [`digitalfix-infrastructure`](https://github.com/SolgreyDuocUC/digitalfix-infrastructure) (rama `main`).
 - **Objetivo técnico:** Operar un ecosistema de microservicios desacoplados con autenticación federada (Microsoft Entra ID), puerta de entrada única (BFF Gateway), mensajería confiable (RabbitMQ en clúster con DLQ), streaming de eventos en tiempo real (Apache Kafka) y persistencia en Oracle Autonomous Database.
@@ -23,7 +23,6 @@ El proyecto se organiza en un **ecosistema polirepo** donde cada componente mant
 |---|---|---|---|---|
 | **Orquestación** | `digitalfix-infrastructure` | `SolgreyDuocUC` | `main` | Docker Compose centralizado, Caddy HTTPS, configuración RabbitMQ/Kafka y documentación. |
 | **Frontend Corporativo** | `digitalfix-frontend` | `Blacknight3648` | `main` | SPA Angular + MSAL (Entra ID) para operación interna, dashboard en vivo, catálogo y mensajería. |
-| **Portal Clientes y Comercial** | `digital-fix-portal-cliente` | `SolgreyDuocUC` | `main` | Portal para clientes externos y módulo comercial (cotizaciones en 3 bloques, campañas con imágenes en Drive). |
 | **Puerta de Entrada (BFF)** | `digitalfix-bff-gateway` | `SolgreyDuocUC` | `main` | Validación JWT (Entra ID), autorización jerárquica por roles y enrutamiento interno hacia microservicios. |
 | **Identidad y Usuarios** | `digitalfix-ms-login` | `Blacknight3648` | `main` | Sesiones de aplicación y auditoría de intentos de acceso. |
 | **Identidad y Usuarios** | `digitalfix-ms-user` | `Blacknight3648` | `main` | Gestión de usuarios, roles de negocio (`SUPERADMIN`, `ADMIN`, `SUPERVISOR`, `TECNICO`, `CLIENTE`, `AUDITOR`) y áreas. |
@@ -71,8 +70,8 @@ Todos los servicios se orquestan desde `docker-compose.yml` sobre la red compart
 | `bff-gateway` | `digitalfix-bff-gateway` | `8090` | `8090` | Puerta de entrada única API |
 | `ms-login` | `ms-login-service` | Interno | `8081` | Oracle Wallet + Hikari pool optimizado |
 | `ms-user` | `ms-user-service` | Interno | `8082` | Oracle Wallet + Hikari pool optimizado |
-| `ms-workorders` | `ms-workorders-service` | `127.0.0.1:8085` | `8080` | Expuesto a loopback para portal cliente; conectado a Kafka `kafka:9092` |
-| `ms-catalog` | `ms-catalog-service` | `127.0.0.1:8088` | `8080` | Expuesto a loopback para portal cliente |
+| `ms-workorders` | `ms-workorders-service` | `127.0.0.1:8085` | `8080` | Expuesto a loopback; conectado a Kafka `kafka:9092` |
+| `ms-catalog` | `ms-catalog-service` | `127.0.0.1:8088` | `8080` | Expuesto a loopback |
 | `ms-notify` | `ms-digitalfix-notify` | Interno | `8083` | Contexto de build `../digitalfix-ms-notify` |
 | `ms-admin-queues` | `ms-admin-queues` | Interno | `8084` | `JwtDecoder` lazy por `jwk-set-uri` para arranque resiliente |
 | `ms-report` | `ms-report-service` | Interno | `8086` | Consumidor Kafka `kafka:9092` |
@@ -90,3 +89,4 @@ Todos los servicios se orquestan desde `docker-compose.yml` sobre la red compart
 | **Bloqueo al arranque de microservicios por validación OIDC externa** | Alto | `ms-admin-queues` utiliza `NimbusJwtDecoder.withJwkSetUri(...)` de resolución perezosa en lugar de `fromIssuerLocation(...)`, evitando caídas si el DNS/red aún se está inicializando. |
 | **Pérdida de conexiones inactivas con Oracle Autonomous DB** | Medio | Configuración explícita de HikariCP (`MINIMUM_IDLE=3`, `KEEPALIVE_TIME=120000`, `MAX_LIFETIME=900000`) en todos los microservicios con persistencia Oracle. |
 | **Fallas en procesamiento de mensajes** | Medio | Reintentos acotados y derivación automática a Dead Letter Queues (`*.dlq` en RabbitMQ y `*.DLT` en Kafka) sin pérdida de eventos. |
+

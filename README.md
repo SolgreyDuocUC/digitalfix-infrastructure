@@ -58,7 +58,6 @@ El sistema se desarrolla bajo una estrategia multi-repo: un repositorio por cada
 | [digitalfix-ms-catalog](https://github.com/SolgreyDuocUC/digitalfix-ms-catalog.git) | SolgreyDuocUC | Spring Boot + Oracle | CRUD de servicios tecnicos, tarifas y stock de repuestos. | `/api/catalog/*` |
 | [digitalfix-ms-report](https://github.com/SolgreyDuocUC/digitalfix-ms-report.git) | SolgreyDuocUC | Spring Boot + Kafka + Oracle | **Consumidor Kafka** (`WorkOrderKafkaListener` en `workorders.events`); agregaciones y KPIs de lectura en tiempo real. | `/api/report/*` (solo lectura) |
 | [digitalfix-ms-audit](https://github.com/SolgreyDuocUC/digitalfix-ms-audit.git) | SolgreyDuocUC | Spring Boot + Kafka + Oracle | Consumidor de eventos; persistencia y consulta del timeline. | `/api/audit/*` (solo lectura) |
-| [digital-fix-portal-cliente](https://github.com/SolgreyDuocUC/digital-fix-portal-cliente.git) | SolgreyDuocUC | React + Vite + Spring Boot | Portal de clientes externos y módulo comercial (cotizaciones, campañas y catálogo enriquecido). | Publica (SPA + API) |
 
 Cada repositorio mantiene su propio ciclo de vida (build, test, deploy), su propio `README.md` con el detalle de endpoints, variables de entorno y forma de levantarlo localmente, y su propia rama `main` protegida. La documentación de gestión del proyecto bajo enfoque PMBOK está disponible en [`docs/PMBOK.md`](docs/PMBOK.md).
 
@@ -68,7 +67,6 @@ Ya incorporados y activos en `main`:
 - BFF Gateway (`digitalfix-bff-gateway`) con validación JWT y enrutamiento por roles.
 - Administrador centralizado de RabbitMQ (`digitalfix-ms-admin-queues`) en clúster de 2 nodos.
 - Streaming en Apache Kafka (`apache/kafka:3.9.0`): productor `KafkaEventosProducer` en `digitalfix-ms-workorders` y consumidor `WorkOrderKafkaListener` en `digitalfix-ms-report` sobre el tópico `workorders.events`.
-- Portal de clientes y módulo comercial (`digital-fix-portal-cliente`).
 
 Pendiente opcional / evolución futura:
 - AWS API Gateway con JWT Authorizer delante del BFF (actualmente cubierto por Caddy HTTPS + BFF Gateway en Contabo).
