@@ -106,3 +106,10 @@ Lo pendiente depende de infraestructura en la nube o de credenciales externas, n
 |---|---|
 | Reportería ([ms-report](https://github.com/SolgreyDuocUC/digitalfix-ms-report)): panel de KPIs | El caso exige que los datos lleguen por streaming con Kafka ("sin bloquear el core"), y Kafka corresponde a la evaluación siguiente. El servicio está inicializado (Oracle + Flyway). |
 | Auditoría ([ms-audit](https://github.com/SolgreyDuocUC/digitalfix-ms-audit)): timeline de la orden | Consume el tópico Kafka `audit.timeline`, de la misma etapa que Reportería. Mientras tanto, la auditoría de accesos está en ms-login (fila 38) y la de stock en `MOVIMIENTO_STOCK` (fila 49). |
+
+## Funcionalidades adicionales incorporadas (Diciembre 2026)
+
+- **Portal Operativo de Técnicos (`/tecnico`) y JWT local HS256 (`ms-user` + `bff-gateway`):** alta de técnicos sin Entra ID, envío y reenvío de correo para configurar clave, toma de trabajos disponibles (`POST /api/ordenes-trabajo/{id}/tomar`), inicio/cierre exclusivo para órdenes de su cuadrilla, agendamiento de trabajos derivados y solicitud de repuestos (reposición vs. reserva con IVA 19% incluido) enlazados a OTs `EN_EJECUCION`.
+- **Notificación por correo a técnicos al asignar cuadrilla (`ms-workorders` + `ms-user` + `ms-notify`):** al asignar una cuadrilla a una OT (`CUADRILLA_ASIGNADA`), se notifica por correo únicamente a los técnicos integrantes de la cuadrilla asignada.
+- **Seguimiento público en tiempo real vía Kafka SSE (`/seguimiento/{token}`):** enlace único firmado por OT con stream SSE (`workorders.events`), edición de contacto/dirección y cancelación por parte del cliente.
+- **Gestión completa de OTs en administración (`/home`):** edición acotada (correo, dirección, observaciones y servicios sin modificar cliente/RUN), anulación, eliminación (`CREADA` / `CANCELADA`) y modal de confirmación/corrección de correo para reenviar la confirmación de orden.
