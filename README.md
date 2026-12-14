@@ -62,14 +62,26 @@ El sistema se desarrolla bajo una estrategia multi-repo: un repositorio por cada
 
 Cada repositorio mantiene su propio ciclo de vida (build, test, deploy), su propio `README.md` con el detalle de endpoints, variables de entorno y forma de levantarlo localmente, y su propia rama `main` protegida. La documentación de gestión del proyecto bajo enfoque PMBOK está disponible en [`docs/PMBOK.md`](docs/PMBOK.md).
 
-### 2.1 Estado de integracion de componentes
+### 2.1 Estado de integración de componentes y streaming
 
-Ya incorporados y activos en `main`:
-- BFF Gateway (`digitalfix-bff-gateway`) con validación dual JWT (Entra ID RS256 + JWT local HS256 para técnicos y clientes) y enrutamiento por roles.
-- Administrador centralizado de RabbitMQ (`digitalfix-ms-admin-queues`) en clúster de 2 nodos.
-- Streaming en Apache Kafka (`apache/kafka:3.9.0`): productor `KafkaEventosProducer` en `digitalfix-ms-workorders`, consumidor `WorkOrderKafkaListener` en `digitalfix-ms-report` y consumidor SSE `SeguimientoSseRegistry` para seguimiento público en tiempo real (`/seguimiento/{token}`).
+Ya incorporados:
+- BFF Gateway (`digitalfix-bff-gateway`, `:8090`) con validación dual JWT (Entra ID RS256 + JWT local HS256 para técnicos y clientes) y enrutamiento por roles.
+- Administrador centralizado de RabbitMQ y Kafka (`digitalfix-ms-admin-queues`, `:8084`), conectado al clúster RabbitMQ de 2 nodos (`RABBITMQ_MANAGEMENT_URL=http://rabbitmq:15672`).
+- Streaming en Apache Kafka con **Apache Zookeeper** (`confluentinc/cp-zookeeper:7.5.0`, `:2181`), **Apache Kafka** (`confluentinc/cp-kafka:7.5.0`, `:9092` interno / `:9094` host, `KAFKA_AUTO_CREATE_TOPICS_ENABLE=false` con tópicos `workorders.events` y `audit.timeline` de 3 particiones y retención de 7 días) y **Kafka UI** (`provectuslabs/kafka-ui:latest` en `http://localhost:8089`, evitando colisión con `8080–8088` y `8090`): productor `KafkaEventosProducer` en `digitalfix-ms-workorders`, consumidor `WorkOrderKafkaListener` en `digitalfix-ms-report` y consumidor SSE `SeguimientoSseRegistry` para seguimiento público en tiempo real (`/seguimiento/{token}`).
 - Portal Operativo de Técnicos (`/tecnico`) con acceso sin Entra ID, configuración de clave por correo, toma de trabajos disponibles, cierre con facturación de reposición y reserva con IVA incluido, y notificación por correo al asignar cuadrilla.
 - Gestión completa de OTs en administración: edición acotada (correo, dirección, observaciones y servicios sin alterar cliente/RUN), anulación, eliminación y reenvío de confirmación con modal de verificación de correo.
+
+#### Mapa de puertos UI y mensajería (`localhost`)
+
+| Servicio | Puerto Interno (`digitalfix-net`) | Puerto Host (`localhost`) | URL / Uso |
+|---|---|---|---|
+| RabbitMQ Node 1 (UI) | `5672` (AMQP) / `15672` (HTTP) | `15672` | `http://localhost:15672` (`admin` / `admin123`) |
+| RabbitMQ Node 2 (UI) | `5672` (AMQP) / `15672` (HTTP) | `15673` | `http://localhost:15673` |
+| Apache Zookeeper | `2181` | `2181` | Coordinación del clúster Kafka |
+| Apache Kafka Broker | `9092` | `9094` | `kafka:9092` (interno) / `localhost:9094` (host) |
+| Kafka UI (`provectuslabs`) | `8080` | `8089` | `http://localhost:8089` |
+
+> **Nota de migración KRaft → Zookeeper:** si anteriormente levantaste el volumen `kafka-data` con la imagen KRaft (`apache/kafka:3.9.0`), ejecuta `docker compose down -v` (o elimina el volumen `kafka-data`) antes de levantar con `confluentinc/cp-kafka:7.5.0` para evitar conflicto con los metadatos previos.
 
 Pendiente opcional / evolución futura:
 - AWS API Gateway con JWT Authorizer delante del BFF (actualmente cubierto por Caddy HTTPS + BFF Gateway en Contabo).
