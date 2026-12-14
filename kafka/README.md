@@ -8,7 +8,7 @@ Este directorio levanta de forma aislada el clúster completo de Kafka para demo
 - **2 tópicos creados automáticamente** (`kafka-init`) con **3 particiones** y **factor de replicación 3**:
   - `workorders.events`
   - `audit.timeline`
-- **Kafka UI** en [http://localhost:8088](http://localhost:8088) para administrar brokers, tópicos, particiones, mensajes, consumer groups, offsets y lag.
+- **Kafka UI** en [http://localhost:8089](http://localhost:8089) para administrar brokers, tópicos, particiones, mensajes, consumer groups, offsets y lag.
 
 ## Levantar y verificar
 

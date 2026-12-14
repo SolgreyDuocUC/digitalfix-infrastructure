@@ -2,20 +2,16 @@
 # DIGITALFIX - DOCKER COMPOSE CENTRALIZADO (DESARROLLO LOCAL)
 # ==============================================================================
 # Orquesta la plataforma completa de DigitalFix desde una sola ubicación:
-#   - 1 Frontend Angular SSR unificado (Portal Cliente + Admin + Técnico)
+#   - 1 Frontend Angular SSR unificado
 #   - 7 Microservicios Spring Boot (Login, User, Workorders, Catalog, Notify, Admin Queues, Report)
 #   - 1 BFF / API Gateway (valida el JWT y enruta a los microservicios)
 #   - 1 Clúster RabbitMQ de 2 nodos (rabbitmq-node1 + rabbitmq-node2) con Management UI
-#   - 1 Coordinador Apache Zookeeper + 1 Broker Apache Kafka + Kafka UI
+#   - 1 Quórum Apache Zookeeper de 3 nodos (zookeeper-1, zookeeper-2, zookeeper-3)
+#   - 1 Clúster Apache Kafka de 3 brokers (kafka-1, kafka-2, kafka-3) + Kafka UI
 #
 # Uso rápido:
 #   cd digitalfix-infrastructure
 #   docker compose up -d --build
-#
-# Gestión de variables:
-#   - Carga de forma centralizada "digitalfix-infrastructure/.env".
-#   - Si existen variables locales en los repositorios individuales, se combinan
-#     sin generar errores en caso de que falten (required: false).
 # ==============================================================================
 
 networks:
@@ -24,7 +20,15 @@ networks:
     external: true
 
 volumes:
-  kafka-data:
+  zk-1-data:
+  zk-1-datalog:
+  zk-2-data:
+  zk-2-datalog:
+  zk-3-data:
+  zk-3-datalog:
+  kafka-1-data:
+  kafka-2-data:
+  kafka-3-data:
 
 services:
 
@@ -37,9 +41,9 @@ services:
     mem_limit: ${RABBITMQ_MEMORY:-384m}
     hostname: rabbitmq-node1
     expose:
-      - "5672" # AMQP
+      - "5672"
     ports:
-      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672" # Consola web de administración
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-admin}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-admin123}
@@ -49,7 +53,7 @@ services:
     networks:
       digitalfix-net:
         aliases:
-          - rabbitmq-node1 # nombre que usa node2 para encontrarlo
+          - rabbitmq-node1
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -63,9 +67,9 @@ services:
     mem_limit: ${RABBITMQ_MEMORY:-384m}
     hostname: rabbitmq-node2
     expose:
-      - "5672" # AMQP
+      - "5672"
     ports:
-      - "127.0.0.1:${RABBITMQ_NODE2_MANAGEMENT_PORT:-15673}:15672" # Consola web del nodo 2
+      - "127.0.0.1:${RABBITMQ_NODE2_MANAGEMENT_PORT:-15673}:15672"
     environment:
       RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE:-digitalfix-cluster-cookie}
     volumes:
@@ -83,61 +87,229 @@ services:
     restart: unless-stopped
 
   # ----------------------------------------------------------------------------
-  # 1b. Coordinador de Clúster: Apache Zookeeper (Requerido por pauta EP5)
+  # 1b. Quórum de Coordinación: 3 Nodos Apache Zookeeper (Requerido EP5)
   # ----------------------------------------------------------------------------
-  zookeeper:
+  zookeeper-1:
     image: confluentinc/cp-zookeeper:7.5.0
-    container_name: digitalfix-zookeeper
-    hostname: zookeeper
+    container_name: digitalfix-zookeeper-1
+    hostname: zookeeper-1
     mem_limit: ${ZOOKEEPER_MEMORY:-256m}
     expose:
       - "2181"
+      - "2888"
+      - "3888"
     ports:
-      - "127.0.0.1:${ZOOKEEPER_PORT:-2181}:2181"
+      - "127.0.0.1:${ZOOKEEPER_1_PORT:-2181}:2181"
     environment:
+      ZOOKEEPER_SERVER_ID: 1
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_INIT_LIMIT: 5
+      ZOOKEEPER_SYNC_LIMIT: 2
+      ZOOKEEPER_SERVERS: zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888
+    volumes:
+      - zk-1-data:/var/lib/zookeeper/data
+      - zk-1-datalog:/var/lib/zookeeper/log
     networks:
       - digitalfix-net
     healthcheck:
-      test: ["CMD-SHELL", "echo ruok | nc -w 2 localhost 2181 | grep imok || exit 1"]
+      test: ["CMD-SHELL", "cub zk-ready localhost:2181 5 || exit 1"]
       interval: 10s
-      timeout: 5s
-      retries: 5
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  zookeeper-2:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: digitalfix-zookeeper-2
+    hostname: zookeeper-2
+    mem_limit: ${ZOOKEEPER_MEMORY:-256m}
+    expose:
+      - "2181"
+      - "2888"
+      - "3888"
+    ports:
+      - "127.0.0.1:${ZOOKEEPER_2_PORT:-2182}:2181"
+    environment:
+      ZOOKEEPER_SERVER_ID: 2
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_INIT_LIMIT: 5
+      ZOOKEEPER_SYNC_LIMIT: 2
+      ZOOKEEPER_SERVERS: zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888
+    volumes:
+      - zk-2-data:/var/lib/zookeeper/data
+      - zk-2-datalog:/var/lib/zookeeper/log
+    networks:
+      - digitalfix-net
+    healthcheck:
+      test: ["CMD-SHELL", "cub zk-ready localhost:2181 5 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  zookeeper-3:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: digitalfix-zookeeper-3
+    hostname: zookeeper-3
+    mem_limit: ${ZOOKEEPER_MEMORY:-256m}
+    expose:
+      - "2181"
+      - "2888"
+      - "3888"
+    ports:
+      - "127.0.0.1:${ZOOKEEPER_3_PORT:-2183}:2181"
+    environment:
+      ZOOKEEPER_SERVER_ID: 3
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_INIT_LIMIT: 5
+      ZOOKEEPER_SYNC_LIMIT: 2
+      ZOOKEEPER_SERVERS: zookeeper-1:2888:3888;zookeeper-2:2888:3888;zookeeper-3:2888:3888
+    volumes:
+      - zk-3-data:/var/lib/zookeeper/data
+      - zk-3-datalog:/var/lib/zookeeper/log
+    networks:
+      - digitalfix-net
+    healthcheck:
+      test: ["CMD-SHELL", "cub zk-ready localhost:2181 5 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
     restart: unless-stopped
 
   # ----------------------------------------------------------------------------
-  # 1c. Broker de Eventos: Apache Kafka (conectado a Zookeeper)
+  # 1c. Clúster de Brokers Apache Kafka: 3 Brokers (kafka-1, kafka-2, kafka-3)
   # ----------------------------------------------------------------------------
-  kafka:
+  kafka-1:
     image: confluentinc/cp-kafka:7.5.0
-    container_name: digitalfix-kafka
-    hostname: kafka
-    mem_limit: ${KAFKA_MEMORY:-512m}
+    container_name: digitalfix-kafka-1
+    hostname: kafka-1
+    mem_limit: ${KAFKA_MEMORY:-384m}
     depends_on:
-      zookeeper:
+      zookeeper-1:
+        condition: service_healthy
+      zookeeper-2:
+        condition: service_healthy
+      zookeeper-3:
         condition: service_healthy
     expose:
-      - "9092" # Clientes internos en digitalfix-net
+      - "9092"
     ports:
-      - "127.0.0.1:${KAFKA_PORT:-9094}:9094" # Acceso desde el host (localhost:9094)
+      - "127.0.0.1:${KAFKA_1_PORT:-9094}:9094"
     environment:
       KAFKA_BROKER_ID: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9094
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:${KAFKA_PORT:-9094}
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092,EXTERNAL://localhost:${KAFKA_1_PORT:-9094}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 3
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_RETENTION_HOURS: 168
       KAFKA_LOG_RETENTION_BYTES: 1073741824
     volumes:
-      - kafka-data:/var/lib/kafka/data
+      - kafka-1-data:/var/lib/kafka/data
+    networks:
+      - digitalfix-net
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  kafka-2:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: digitalfix-kafka-2
+    hostname: kafka-2
+    mem_limit: ${KAFKA_MEMORY:-384m}
+    depends_on:
+      zookeeper-1:
+        condition: service_healthy
+      zookeeper-2:
+        condition: service_healthy
+      zookeeper-3:
+        condition: service_healthy
+    expose:
+      - "9092"
+    ports:
+      - "127.0.0.1:${KAFKA_2_PORT:-9095}:9095"
+    environment:
+      KAFKA_BROKER_ID: 2
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9095
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:9092,EXTERNAL://localhost:${KAFKA_2_PORT:-9095}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_RETENTION_BYTES: 1073741824
+    volumes:
+      - kafka-2-data:/var/lib/kafka/data
+    networks:
+      - digitalfix-net
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  kafka-3:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: digitalfix-kafka-3
+    hostname: kafka-3
+    mem_limit: ${KAFKA_MEMORY:-384m}
+    depends_on:
+      zookeeper-1:
+        condition: service_healthy
+      zookeeper-2:
+        condition: service_healthy
+      zookeeper-3:
+        condition: service_healthy
+    expose:
+      - "9092"
+    ports:
+      - "127.0.0.1:${KAFKA_3_PORT:-9096}:9096"
+    environment:
+      KAFKA_BROKER_ID: 3
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9096
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:9092,EXTERNAL://localhost:${KAFKA_3_PORT:-9096}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+      KAFKA_MIN_INSYNC_REPLICAS: 2
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_RETENTION_BYTES: 1073741824
+    volumes:
+      - kafka-3-data:/var/lib/kafka/data
     networks:
       - digitalfix-net
     healthcheck:
@@ -149,22 +321,26 @@ services:
     restart: unless-stopped
 
   # ----------------------------------------------------------------------------
-  # 1d. Inicialización de tópicos base (3 particiones, retención 7 días)
+  # 1d. Inicialización de tópicos base (3 particiones, RF=3, retención 7 días)
   # ----------------------------------------------------------------------------
   kafka-init:
     image: confluentinc/cp-kafka:7.5.0
     container_name: digitalfix-kafka-init
     mem_limit: 256m
     depends_on:
-      kafka:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
         condition: service_healthy
     networks:
       - digitalfix-net
     entrypoint: ["/bin/bash", "-c"]
     command: |
       "
-      kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic workorders.events --partitions 3 --replication-factor 1 --config retention.ms=604800000
-      kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic audit.timeline --partitions 3 --replication-factor 1 --config retention.ms=604800000
+      kafka-topics --bootstrap-server kafka-1:9092,kafka-2:9092,kafka-3:9092 --create --if-not-exists --topic workorders.events --partitions 3 --replication-factor 3 --config min.insync.replicas=2 --config retention.ms=604800000
+      kafka-topics --bootstrap-server kafka-1:9092,kafka-2:9092,kafka-3:9092 --create --if-not-exists --topic audit.timeline --partitions 3 --replication-factor 3 --config min.insync.replicas=2 --config retention.ms=604800000
       "
 
   # ----------------------------------------------------------------------------
@@ -175,14 +351,18 @@ services:
     container_name: digitalfix-kafka-ui
     mem_limit: ${KAFKA_UI_MEMORY:-256m}
     depends_on:
-      kafka:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${KAFKA_UI_PORT:-8089}:8080" # http://localhost:8089
+      - "127.0.0.1:${KAFKA_UI_PORT:-8089}:8080"
     environment:
-      KAFKA_CLUSTERS_0_NAME: digitalfix-local
-      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
-      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+      KAFKA_CLUSTERS_0_NAME: digitalfix-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
     networks:
       - digitalfix-net
     restart: unless-stopped
@@ -288,7 +468,7 @@ services:
       - MS_USER_URL=http://ms-user-service:8082
       - MS_CATALOG_URL=http://ms-catalog-service:8080
       - MS_ADMIN_QUEUES_URL=http://ms-admin-queues:8084
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
       - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
@@ -301,7 +481,11 @@ services:
     networks:
       - digitalfix-net
     depends_on:
-      kafka:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
         condition: service_healthy
       ms-catalog:
         condition: service_started
@@ -404,7 +588,7 @@ services:
       - RABBITMQ_MANAGEMENT_URL=${RABBITMQ_MANAGEMENT_URL:-http://rabbitmq:15672}
       - MS_NOTIFY_URL=http://ms-digitalfix-notify:8083
       - MS_USER_URL=http://ms-user-service:8082
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
       - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
     networks:
       - digitalfix-net
@@ -413,7 +597,11 @@ services:
         condition: service_healthy
       rabbitmq-node2:
         condition: service_healthy
-      kafka:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
         condition: service_healthy
       ms-notify:
         condition: service_started
@@ -445,7 +633,7 @@ services:
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - SPRING_FLYWAY_TABLE=flyway_schema_history_report
-      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
       - JWT_ISSUER_URI=${JWT_ISSUER_URI:-https://login.microsoftonline.com/${AZURE_TENANT_ID}/v2.0}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
       - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
@@ -454,7 +642,11 @@ services:
     networks:
       - digitalfix-net
     depends_on:
-      kafka:
+      kafka-1:
+        condition: service_healthy
+      kafka-2:
+        condition: service_healthy
+      kafka-3:
         condition: service_healthy
     restart: unless-stopped
 
@@ -483,7 +675,6 @@ services:
       - MS_CATALOG_URL=http://ms-catalog-service:8080
       - MS_ADMIN_QUEUES_URL=http://ms-admin-queues:8084
       - MS_REPORT_URL=http://ms-report-service:8086
-      - MS_NOTIFY_URL=http://ms-digitalfix-notify:8083
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
       - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}

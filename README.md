@@ -71,15 +71,45 @@ Ya incorporados:
 - Portal Operativo de Técnicos (`/tecnico`) con acceso sin Entra ID, configuración de clave por correo, toma de trabajos disponibles, cierre con facturación de reposición y reserva con IVA incluido, y notificación por correo al asignar cuadrilla.
 - Gestión completa de OTs en administración: edición acotada (correo, dirección, observaciones y servicios sin alterar cliente/RUN), anulación, eliminación y reenvío de confirmación con modal de verificación de correo.
 
-#### Mapa de puertos UI y mensajería (`localhost`)
+#### Mapa explícito de puertos (`localhost` y red interna `digitalfix-net`)
 
-| Servicio | Puerto Interno (`digitalfix-net`) | Puerto Host (`localhost`) | URL / Uso |
+| Servicio | Puerto Interno (`digitalfix-net`) | Puerto Host (`127.0.0.1` / público) | URL / Uso |
 |---|---|---|---|
-| RabbitMQ Node 1 (UI) | `5672` (AMQP) / `15672` (HTTP) | `15672` | `http://localhost:15672` (`admin` / `admin123`) |
-| RabbitMQ Node 2 (UI) | `5672` (AMQP) / `15672` (HTTP) | `15673` | `http://localhost:15673` |
-| Apache Zookeeper | `2181` | `2181` | Coordinación del clúster Kafka |
-| Apache Kafka Broker | `9092` | `9094` | `kafka:9092` (interno) / `localhost:9094` (host) |
-| Kafka UI (`provectuslabs`) | `8080` | `8089` | `http://localhost:8089` |
+| **Frontend Angular SSR** | `4000` | `4200` | `http://localhost:4200` (local) / `https://digitalfix.duckdns.org` (AWS) |
+| **BFF Gateway** | `8090` | `8090` | `http://localhost:8090/api/**` (Caddy `/api/*` en AWS/Contabo) |
+| **ms-login** | `8081` | Solo interno | Autenticación Entra ID y auditoría de logins |
+| **ms-user** | `8082` | Solo interno | Usuarios, roles, técnicos y auth local HS256 |
+| **ms-notify** | `8083` | Solo interno | Envío SMTP Brevo y plantillas Thymeleaf |
+| **ms-admin-queues** | `8084` | Solo interno | Administración RabbitMQ/Kafka y puente AMQP |
+| **ms-catalog** | `8085` | Solo interno | Catálogo de servicios, repuestos y stock |
+| **ms-report** | `8086` | Solo interno | Consumidor Kafka y KPIs en tiempo real |
+| **ms-audit** | `8087` | Solo interno | Consumidor Kafka y timeline de auditoría |
+| **ms-workorders** | `8088` (o `8080` en standalone) | Solo interno | Órdenes de trabajo, cuadrillas, SSE Kafka |
+| **RabbitMQ Node 1 (UI)** | `5672` (AMQP) / `15672` (HTTP) | `127.0.0.1:15672` | `http://localhost:15672` (`admin` / `admin123`) |
+| **RabbitMQ Node 2 (UI)** | `5672` (AMQP) / `15672` (HTTP) | `127.0.0.1:15673` | `http://localhost:15673` (`admin` / `admin123`) |
+| **Apache Zookeeper** | `2181` | `127.0.0.1:2181` | Coordinación del clúster Kafka |
+| **Apache Kafka Broker** | `9092` | `127.0.0.1:9094` | `kafka:9092` (contenedores) / `localhost:9094` (host) |
+| **Kafka UI (`provectuslabs`)** | `8080` | `127.0.0.1:8089` | `http://localhost:8089` |
+
+#### Cómo acceder en AWS (`digitalfix.duckdns.org`) y en Contabo
+
+- **Aplicación web y API pública:**
+  - **AWS:** Caddy (instancia frontend) atiende `https://digitalfix.duckdns.org` en los puertos `80`/`443` y enruta `/api/*` hacia el BFF (`:8090`) en la instancia backend por su IP privada.
+  - **Contabo:** El despliegue en Contabo expone el sistema bajo su dominio configurado (`https://digital-fix-cl.duckdns.org` / `https://portal-digital-fix.duckdns.org` para el portal cliente) con Caddy como proxy inverso hacia el frontend y el BFF (`:8090`).
+- **Consolas de Kafka UI (`:8089`) y RabbitMQ UI (`:15672` / `:15673`):**
+  Por seguridad están enlazadas solo a `127.0.0.1` en el servidor (no abiertas a Internet). Para verlas en tu navegador local abre un **túnel SSH**:
+  - **En AWS EC2 (instancia backend):**
+    ```bash
+    ssh -i tu-llave.pem -L 8089:127.0.0.1:8089 -L 15672:127.0.0.1:15672 -L 15673:127.0.0.1:15673 ubuntu@<IP_EC2_BACKEND>
+    ```
+  - **En Contabo:**
+    ```bash
+    ssh -L 8089:127.0.0.1:8089 -L 15672:127.0.0.1:15672 -L 15673:127.0.0.1:15673 <USUARIO>@<IP_CONTABO>
+    ```
+  Con el túnel abierto, entra desde tu navegador local a:
+  - **Kafka UI:** `http://localhost:8089`
+  - **RabbitMQ Node 1:** `http://localhost:15672` (`admin` / `admin123`)
+  - **RabbitMQ Node 2:** `http://localhost:15673` (`admin` / `admin123`)
 
 > **Nota de migración KRaft → Zookeeper:** si anteriormente levantaste el volumen `kafka-data` con la imagen KRaft (`apache/kafka:3.9.0`), ejecuta `docker compose down -v` (o elimina el volumen `kafka-data`) antes de levantar con `confluentinc/cp-kafka:7.5.0` para evitar conflicto con los metadatos previos.
 
