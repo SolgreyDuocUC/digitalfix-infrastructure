@@ -29,6 +29,7 @@ BASE_DIR="$(dirname "$INFRA_DIR")"
 ORACLE_WAIT_SECONDS="${ORACLE_WAIT_SECONDS:-360}"
 BACKEND_SERVICES="ms-login ms-user ms-catalog ms-workorders ms-notify ms-admin-queues ms-report bff-gateway"
 INFRA_SERVICES="rabbitmq rabbitmq-node2"
+BROKER_SERVICES="rabbitmq rabbitmq-node2 zookeeper-1 zookeeper-2 zookeeper-3 kafka-1 kafka-2 kafka-3 kafka-init kafka-ui"
 
 repo_for_service() {
   case "$1" in
@@ -199,6 +200,40 @@ update_cors() {
   sed -i "s#^CORS_ALLOWED_ORIGINS=.*#CORS_ALLOWED_ORIGINS=http://localhost:4200,http://localhost:4000,http://$ip:4200,https://$domain#" .env
 }
 
+# Lee una variable del .env sin ejecutarlo (puede tener valores con espacios).
+env_value() {
+  grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '\r' || true
+}
+
+# ------------------------------------------------------------------------------
+# Despliegue de la EC2 de brokers: RabbitMQ (2 nodos), Zookeeper (3), Kafka (3),
+# topicos iniciales y Kafka UI. No compila nada ni usa Oracle.
+# ------------------------------------------------------------------------------
+deploy_brokers() {
+  local bind_ip
+  bind_ip="$(env_value BROKERS_BIND_IP)"
+  if [ -z "$bind_ip" ] || [ -z "$(env_value BROKERS_ADVERTISED_HOST)" ]; then
+    echo "ERROR: en la EC2 de brokers el .env debe definir BROKERS_BIND_IP y" >&2
+    echo "       BROKERS_ADVERTISED_HOST con la IP privada de esta instancia" >&2
+    echo "       (hostname -I | awk '{print \$1}')" >&2
+    exit 1
+  fi
+
+  echo "==> Levantando brokers en $bind_ip"
+  # shellcheck disable=SC2086
+  docker compose --profile brokers up -d --remove-orphans $BROKER_SERVICES
+  docker image prune -f
+  docker compose --profile brokers ps
+
+  echo "======================================================================"
+  echo " Brokers listos. En el .env de la EC2 de microservicios:"
+  echo "   KAFKA_BOOTSTRAP_SERVERS=$bind_ip:9094,$bind_ip:9095,$bind_ip:9096"
+  echo "   RABBITMQ_ADDRESSES=$bind_ip:5672,$bind_ip:5673"
+  echo "   RABBITMQ_HOST=$bind_ip"
+  echo "   RABBITMQ_MANAGEMENT_URL=http://$bind_ip:15672"
+  echo "======================================================================"
+}
+
 cd "$INFRA_DIR"
 
 if [ ! -f .env ]; then
@@ -206,10 +241,46 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-echo "==> Objetivo: $TARGET"
+# DEPLOY_ROLE (variable de entorno o linea en .env):
+#   all            -> todo en esta instancia (comportamiento anterior)
+#   brokers        -> solo RabbitMQ + Zookeeper + Kafka
+#   microservicios -> solo ms-* y BFF; los brokers estan en otra EC2
+DEPLOY_ROLE="${DEPLOY_ROLE:-$(env_value DEPLOY_ROLE)}"
+DEPLOY_ROLE="${DEPLOY_ROLE:-all}"
+case "$DEPLOY_ROLE" in
+  all|brokers|microservicios) ;;
+  *) echo "ERROR: DEPLOY_ROLE desconocido '$DEPLOY_ROLE'" >&2; exit 1 ;;
+esac
+
+echo "==> Rol: $DEPLOY_ROLE | Objetivo: $TARGET"
 
 remove_duckdns_cron
 ensure_swap
+
+if [ "$DEPLOY_ROLE" = "brokers" ]; then
+  deploy_brokers
+  exit 0
+fi
+
+if [ "$DEPLOY_ROLE" = "microservicios" ]; then
+  # Los brokers viven en otra EC2: sin el perfil "brokers" compose no los levanta.
+  export COMPOSE_PROFILES=""
+  for var in KAFKA_BOOTSTRAP_SERVERS RABBITMQ_ADDRESSES; do
+    if [ -z "$(env_value "$var")" ]; then
+      echo "ERROR: con DEPLOY_ROLE=microservicios el .env debe definir $var" >&2
+      echo "       apuntando a la IP privada de la EC2 de brokers" >&2
+      exit 1
+    fi
+  done
+  # Si quedaron brokers corriendo aqui de despliegues anteriores, se eliminan para
+  # liberar memoria (sus volumenes se conservan).
+  # shellcheck disable=SC2086
+  docker compose --profile brokers rm -sf $BROKER_SERVICES >/dev/null 2>&1 || true
+  UP_SERVICES="$BACKEND_SERVICES"
+else
+  export COMPOSE_PROFILES="brokers"
+  UP_SERVICES="$INFRA_SERVICES $BACKEND_SERVICES"
+fi
 
 for service in $BUILD_LIST; do
   echo "==> Actualizando $service"
@@ -242,7 +313,7 @@ echo "==> Levantando el backend"
 # compose (p. ej. el Kafka de un nodo "digitalfix-kafka"), que si no siguen
 # ocupando puertos como 127.0.0.1:9094 y cortan el arranque a la mitad.
 # shellcheck disable=SC2086
-docker compose up -d --remove-orphans $INFRA_SERVICES $BACKEND_SERVICES
+docker compose up -d --remove-orphans $UP_SERVICES
 
 docker image prune -f
 docker compose ps
@@ -251,7 +322,7 @@ echo "==> Verificando la conexion a Oracle"
 verify_oracle
 
 echo "======================================================================"
-echo " Despliegue finalizado"
+echo " Despliegue finalizado ($DEPLOY_ROLE)"
 echo " URL:      https://$DOMAIN"
 echo " Azure AD: esa URL debe estar registrada como Single-page application"
 echo "======================================================================"

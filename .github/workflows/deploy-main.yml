@@ -62,6 +62,26 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.EC2_SSH_KEY }}
 
+      # EC2 de brokers (RabbitMQ + Zookeeper + Kafka). Va primero para que los
+      # microservicios encuentren los brokers al arrancar. Se omite si no existe
+      # el secret EC2_BROKERS_HOST (despliegue de una sola instancia). Solo se
+      # toca cuando cambia la configuracion (config/all), no al compilar un ms-*.
+      - name: Deploy brokers EC2 via SSH
+        env:
+          HOST: ${{ secrets.EC2_BROKERS_HOST }}
+          USER: ${{ secrets.EC2_USER }}
+          SERVICE: ${{ steps.target.outputs.service }}
+        run: |
+          if [ -z "$HOST" ]; then echo "Sin EC2_BROKERS_HOST: se omite"; exit 0; fi
+          case "$SERVICE" in config|all) ;; *) echo "Solo $SERVICE: brokers sin cambios"; exit 0 ;; esac
+          ssh -o StrictHostKeyChecking=no -o ConnectTimeout=20 -o ServerAliveInterval=30 $USER@$HOST "
+            set -e
+            cd ~/DigitalFix/digitalfix-infrastructure
+            git fetch origin +refs/heads/main:refs/remotes/origin/main
+            git checkout -f -B main origin/main
+            DEPLOY_ROLE=brokers bash deploy/deploy-main.sh config
+          "
+
       - name: Deploy to EC2 via SSH
         env:
           HOST: ${{ secrets.EC2_HOST }}

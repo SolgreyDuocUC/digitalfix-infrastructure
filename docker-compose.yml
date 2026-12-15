@@ -9,9 +9,17 @@
 #   - 1 Quórum Apache Zookeeper de 3 nodos (zookeeper-1, zookeeper-2, zookeeper-3)
 #   - 1 Clúster Apache Kafka de 3 brokers (kafka-1, kafka-2, kafka-3) + Kafka UI
 #
-# Uso rápido:
+# Uso rápido (todo en una máquina, desarrollo local):
 #   cd digitalfix-infrastructure
-#   docker compose up -d --build
+#   docker compose --profile brokers up -d --build
+#
+# Despliegue en AWS (dos EC2, ver deploy/deploy-main.sh y DEPLOY_ROLE en .env):
+#   - EC2 brokers:        RabbitMQ, Zookeeper, Kafka y Kafka UI (perfil "brokers").
+#                         .env: BROKERS_BIND_IP y BROKERS_ADVERTISED_HOST = su IP privada.
+#   - EC2 microservicios: ms-* y BFF, sin el perfil "brokers".
+#                         .env: KAFKA_BOOTSTRAP_SERVERS=<ip>:9094,<ip>:9095,<ip>:9096,
+#                         RABBITMQ_ADDRESSES=<ip>:5672,<ip>:5673, RABBITMQ_HOST=<ip>,
+#                         RABBITMQ_MANAGEMENT_URL=http://<ip>:15672  (<ip> = IP privada de brokers)
 # ==============================================================================
 
 networks:
@@ -36,6 +44,7 @@ services:
   # 1. Broker de Mensajería: Clúster RabbitMQ de 2 nodos con Consola Web
   # ----------------------------------------------------------------------------
   rabbitmq:
+    profiles: ["brokers"]
     image: rabbitmq:3.12-management-alpine
     container_name: digitalfix-rabbitmq-node1
     mem_limit: ${RABBITMQ_MEMORY:-384m}
@@ -43,7 +52,8 @@ services:
     expose:
       - "5672"
     ports:
-      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${RABBITMQ_AMQP_PORT:-5672}:5672"
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-admin}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-admin123}
@@ -62,6 +72,7 @@ services:
     restart: unless-stopped
 
   rabbitmq-node2:
+    profiles: ["brokers"]
     image: rabbitmq:3.12-management-alpine
     container_name: digitalfix-rabbitmq-node2
     mem_limit: ${RABBITMQ_MEMORY:-384m}
@@ -69,7 +80,8 @@ services:
     expose:
       - "5672"
     ports:
-      - "127.0.0.1:${RABBITMQ_NODE2_MANAGEMENT_PORT:-15673}:15672"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${RABBITMQ_NODE2_MANAGEMENT_PORT:-15673}:15672"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${RABBITMQ_NODE2_AMQP_PORT:-5673}:5672"
     environment:
       RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE:-digitalfix-cluster-cookie}
     volumes:
@@ -90,6 +102,7 @@ services:
   # 1b. Quórum de Coordinación: 3 Nodos Apache Zookeeper (Requerido EP5)
   # ----------------------------------------------------------------------------
   zookeeper-1:
+    profiles: ["brokers"]
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: digitalfix-zookeeper-1
     hostname: zookeeper-1
@@ -123,6 +136,7 @@ services:
     restart: unless-stopped
 
   zookeeper-2:
+    profiles: ["brokers"]
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: digitalfix-zookeeper-2
     hostname: zookeeper-2
@@ -156,6 +170,7 @@ services:
     restart: unless-stopped
 
   zookeeper-3:
+    profiles: ["brokers"]
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: digitalfix-zookeeper-3
     hostname: zookeeper-3
@@ -192,6 +207,7 @@ services:
   # 1c. Clúster de Brokers Apache Kafka: 3 Brokers (kafka-1, kafka-2, kafka-3)
   # ----------------------------------------------------------------------------
   kafka-1:
+    profiles: ["brokers"]
     image: confluentinc/cp-kafka:7.5.0
     container_name: digitalfix-kafka-1
     hostname: kafka-1
@@ -206,14 +222,14 @@ services:
     expose:
       - "9092"
     ports:
-      - "127.0.0.1:${KAFKA_1_PORT:-9094}:9094"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${KAFKA_1_PORT:-9094}:9094"
     environment:
       # Heap acotado al mem_limit (la imagen trae -Xmx1G por defecto -> OOMKilled con 384m).
       KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx224m}
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9094
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092,EXTERNAL://localhost:${KAFKA_1_PORT:-9094}
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092,EXTERNAL://${BROKERS_ADVERTISED_HOST:-localhost}:${KAFKA_1_PORT:-9094}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
@@ -239,6 +255,7 @@ services:
     restart: unless-stopped
 
   kafka-2:
+    profiles: ["brokers"]
     image: confluentinc/cp-kafka:7.5.0
     container_name: digitalfix-kafka-2
     hostname: kafka-2
@@ -253,14 +270,14 @@ services:
     expose:
       - "9092"
     ports:
-      - "127.0.0.1:${KAFKA_2_PORT:-9095}:9095"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${KAFKA_2_PORT:-9095}:9095"
     environment:
       # Heap acotado al mem_limit (la imagen trae -Xmx1G por defecto -> OOMKilled con 384m).
       KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx224m}
       KAFKA_BROKER_ID: 2
       KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9095
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:9092,EXTERNAL://localhost:${KAFKA_2_PORT:-9095}
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:9092,EXTERNAL://${BROKERS_ADVERTISED_HOST:-localhost}:${KAFKA_2_PORT:-9095}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
@@ -286,6 +303,7 @@ services:
     restart: unless-stopped
 
   kafka-3:
+    profiles: ["brokers"]
     image: confluentinc/cp-kafka:7.5.0
     container_name: digitalfix-kafka-3
     hostname: kafka-3
@@ -300,14 +318,14 @@ services:
     expose:
       - "9092"
     ports:
-      - "127.0.0.1:${KAFKA_3_PORT:-9096}:9096"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${KAFKA_3_PORT:-9096}:9096"
     environment:
       # Heap acotado al mem_limit (la imagen trae -Xmx1G por defecto -> OOMKilled con 384m).
       KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx224m}
       KAFKA_BROKER_ID: 3
       KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9096
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:9092,EXTERNAL://localhost:${KAFKA_3_PORT:-9096}
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:9092,EXTERNAL://${BROKERS_ADVERTISED_HOST:-localhost}:${KAFKA_3_PORT:-9096}
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
@@ -336,6 +354,7 @@ services:
   # 1d. Inicialización de tópicos base (3 particiones, RF=3, retención 7 días)
   # ----------------------------------------------------------------------------
   kafka-init:
+    profiles: ["brokers"]
     image: confluentinc/cp-kafka:7.5.0
     container_name: digitalfix-kafka-init
     mem_limit: 256m
@@ -359,6 +378,7 @@ services:
   # 1e. Interfaz Gráfica de Administración: Kafka UI
   # ----------------------------------------------------------------------------
   kafka-ui:
+    profiles: ["brokers"]
     image: provectuslabs/kafka-ui:latest
     container_name: digitalfix-kafka-ui
     mem_limit: ${KAFKA_UI_MEMORY:-256m}
@@ -370,7 +390,7 @@ services:
       kafka-3:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${KAFKA_UI_PORT:-8089}:8080"
+      - "${BROKERS_BIND_IP:-127.0.0.1}:${KAFKA_UI_PORT:-8089}:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: digitalfix-cluster
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-1:9092,kafka-2:9092,kafka-3:9092
@@ -486,7 +506,7 @@ services:
       - MS_USER_URL=http://ms-user-service:8082
       - MS_CATALOG_URL=http://ms-catalog-service:8080
       - MS_ADMIN_QUEUES_URL=http://ms-admin-queues:8084
-      - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
+      - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka-1:9092,kafka-2:9092,kafka-3:9092}
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
       - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
@@ -501,10 +521,13 @@ services:
     depends_on:
       kafka-1:
         condition: service_healthy
+        required: false
       kafka-2:
         condition: service_healthy
+        required: false
       kafka-3:
         condition: service_healthy
+        required: false
       ms-catalog:
         condition: service_started
       ms-admin-queues:
@@ -612,21 +635,26 @@ services:
       - RABBITMQ_MANAGEMENT_URL=${RABBITMQ_MANAGEMENT_URL:-http://rabbitmq:15672}
       - MS_NOTIFY_URL=http://ms-digitalfix-notify:8083
       - MS_USER_URL=http://ms-user-service:8082
-      - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
+      - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka-1:9092,kafka-2:9092,kafka-3:9092}
       - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     networks:
       - digitalfix-net
     depends_on:
       rabbitmq:
         condition: service_healthy
+        required: false
       rabbitmq-node2:
         condition: service_healthy
+        required: false
       kafka-1:
         condition: service_healthy
+        required: false
       kafka-2:
         condition: service_healthy
+        required: false
       kafka-3:
         condition: service_healthy
+        required: false
       ms-notify:
         condition: service_started
     restart: unless-stopped
@@ -659,7 +687,7 @@ services:
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - SPRING_FLYWAY_TABLE=flyway_schema_history_report
-      - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
+      - KAFKA_BOOTSTRAP_SERVERS=${KAFKA_BOOTSTRAP_SERVERS:-kafka-1:9092,kafka-2:9092,kafka-3:9092}
       - JWT_ISSUER_URI=${JWT_ISSUER_URI:-https://login.microsoftonline.com/${AZURE_TENANT_ID}/v2.0}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
       - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
@@ -670,10 +698,13 @@ services:
     depends_on:
       kafka-1:
         condition: service_healthy
+        required: false
       kafka-2:
         condition: service_healthy
+        required: false
       kafka-3:
         condition: service_healthy
+        required: false
     restart: unless-stopped
 
   # ----------------------------------------------------------------------------
