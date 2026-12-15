@@ -38,3 +38,14 @@ build/
 .env.*
 !.env.example
 
+
+### Terraform: binarios de providers (cientos de MB), estado y variables con datos reales ###
+# Sí se versiona .terraform.lock.hcl (fija las versiones de los providers).
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+*.tfplan

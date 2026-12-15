@@ -379,6 +379,8 @@ services:
     expose:
       - "8081"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -392,12 +394,12 @@ services:
       - FRONTEND_PUBLIC_URL=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
       - MS_USER_URL=http://ms-user-service:8082
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     volumes:
       - ../digitalfix-ms-login/wallet:/app/wallet:ro
     networks:
@@ -416,6 +418,8 @@ services:
     expose:
       - "8082"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -428,12 +432,12 @@ services:
       - MS_NOTIFY_URL=http://ms-digitalfix-notify:8083
       - FRONTEND_PUBLIC_URL=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     volumes:
       - ../digitalfix-ms-user/wallet:/app/wallet:ro
     networks:
@@ -454,6 +458,8 @@ services:
     ports:
       - "127.0.0.1:${MS_WORKORDERS_HOST_PORT:-8085}:8080"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -470,12 +476,12 @@ services:
       - MS_ADMIN_QUEUES_URL=http://ms-admin-queues:8084
       - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     volumes:
       - ../digitalfix-ms-workorders/wallet:/app/wallet:ro
     networks:
@@ -507,6 +513,8 @@ services:
     ports:
       - "127.0.0.1:${MS_CATALOG_HOST_PORT:-8088}:8080"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -520,12 +528,12 @@ services:
       - FRONTEND_PUBLIC_URL=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
       - MS_USER_URL=http://ms-user-service:8082
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     volumes:
       - ../digitalfix-ms-catalog/wallet:/app/wallet:ro
     networks:
@@ -544,6 +552,8 @@ services:
     expose:
       - "8083"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -553,12 +563,12 @@ services:
       - MS_NOTIFY_URL=http://ms-digitalfix-notify:8083
       - FRONTEND_PUBLIC_URL=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     networks:
       - digitalfix-net
     restart: unless-stopped
@@ -575,6 +585,8 @@ services:
     expose:
       - "8084"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -589,7 +601,7 @@ services:
       - MS_NOTIFY_URL=http://ms-digitalfix-notify:8083
       - MS_USER_URL=http://ms-user-service:8082
       - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     networks:
       - digitalfix-net
     depends_on:
@@ -619,6 +631,8 @@ services:
     expose:
       - "8086"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -628,7 +642,7 @@ services:
       - TNS_ADMIN=/app/wallet
       - SPRING_DATASOURCE_URL=jdbc:oracle:thin:@clx44joct2djmlz9_tp?TNS_ADMIN=/app/wallet
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
@@ -636,7 +650,7 @@ services:
       - KAFKA_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092,kafka-3:9092
       - JWT_ISSUER_URI=${JWT_ISSUER_URI:-https://login.microsoftonline.com/${AZURE_TENANT_ID}/v2.0}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     volumes:
       - ../digitalfix-ms-report/wallet:/app/wallet:ro
     networks:
@@ -662,6 +676,8 @@ services:
     ports:
       - "${BFF_PORT:-8090}:8090"
     env_file:
+      - path: spring-lite.conf
+        required: false
       - path: .env
         required: true
     environment:
@@ -676,12 +692,12 @@ services:
       - MS_ADMIN_QUEUES_URL=http://ms-admin-queues:8084
       - MS_REPORT_URL=http://ms-report-service:8086
       - SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=${SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE:-3}
-      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-3}
+      - SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=${SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE:-1}
       - SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT=${SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT:-30000}
       - SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME=${SPRING_DATASOURCE_HIKARI_KEEPALIVE_TIME:-120000}
       - SPRING_DATASOURCE_HIKARI_MAX_LIFETIME=${SPRING_DATASOURCE_HIKARI_MAX_LIFETIME:-900000}
       - JAVA_OPTS=${JAVA_OPTS:--Djava.net.preferIPv4Stack=true}
-      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k}
+      - JDK_JAVA_OPTIONS=${JVM_MEMORY_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=48m -Xss512k -XX:+ExitOnOutOfMemoryError}
     networks:
       - digitalfix-net
     depends_on:

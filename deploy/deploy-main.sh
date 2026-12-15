@@ -8,7 +8,7 @@
 #   bash deploy/deploy-main.sh [servicio] [dominio]
 #
 #   servicio: config|all|bff-gateway|ms-login|ms-user|
-#             ms-workorders|ms-catalog|ms-notify|ms-admin-queues
+#             ms-workorders|ms-catalog|ms-notify|ms-admin-queues|ms-report
 #   dominio:  opcional. Sin dominio se usa <ip-publica>.sslip.io.
 #
 #   config: no compila. Solo ajusta CORS y aplica cambios de configuracion.
@@ -27,7 +27,7 @@ INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASE_DIR="$(dirname "$INFRA_DIR")"
 
 ORACLE_WAIT_SECONDS="${ORACLE_WAIT_SECONDS:-360}"
-BACKEND_SERVICES="ms-login ms-user ms-catalog ms-workorders ms-notify ms-admin-queues bff-gateway"
+BACKEND_SERVICES="ms-login ms-user ms-catalog ms-workorders ms-notify ms-admin-queues ms-report bff-gateway"
 INFRA_SERVICES="rabbitmq rabbitmq-node2"
 
 repo_for_service() {
@@ -39,6 +39,7 @@ repo_for_service() {
     ms-workorders)   echo "Blacknight3648/digitalfix-ms-workorders" ;;
     ms-notify)       echo "Blacknight3648/digitalfix-ms-notify" ;;
     ms-admin-queues) echo "Blacknight3648/digitalfix-ms-admin-queues" ;;
+    ms-report)       echo "SolgreyDuocUC/digitalfix-ms-report" ;;
     *)               echo "" ;;
   esac
 }
@@ -79,7 +80,7 @@ sync_repo() {
 check_wallet() {
   local service="$1" wallet
   case "$service" in
-    ms-login|ms-user|ms-catalog|ms-workorders)
+    ms-login|ms-user|ms-catalog|ms-workorders|ms-report)
       wallet="$BASE_DIR/digitalfix-$service/wallet/tnsnames.ora"
       if [ ! -f "$wallet" ]; then
         echo "ERROR: falta el wallet de Oracle en $wallet" >&2

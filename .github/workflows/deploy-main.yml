@@ -6,6 +6,7 @@ on:
     paths:
       - "deploy/deploy-main.sh"
       - "docker-compose.yml"
+      - "spring-lite.conf"
       - "mq/**"
   workflow_dispatch:
     inputs:
@@ -24,6 +25,7 @@ on:
           - ms-catalog
           - ms-notify
           - ms-admin-queues
+          - ms-report
   repository_dispatch:
     types: [ deploy-main ]
 
@@ -46,7 +48,7 @@ jobs:
         run: |
           SERVICE="${INPUT_SERVICE:-${PAYLOAD_SERVICE:-config}}"
           case "$SERVICE" in
-            config|all|bff-gateway|ms-login|ms-user|ms-workorders|ms-catalog|ms-notify|ms-admin-queues) ;;
+            config|all|bff-gateway|ms-login|ms-user|ms-workorders|ms-catalog|ms-notify|ms-admin-queues|ms-report) ;;
             *) echo "::error::Servicio no permitido: $SERVICE"; exit 1 ;;
           esac
           if [ -n "$SITE_DOMAIN" ] && ! [[ "$SITE_DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]]; then
