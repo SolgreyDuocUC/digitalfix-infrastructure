@@ -107,6 +107,40 @@ remove_duckdns_cron() {
   fi
 }
 
+# La t3.medium tiene 4 GB y el stack (8 JVM Spring + 3 Kafka + 3 Zookeeper +
+# 2 RabbitMQ) suma mas que eso. Sin swap, el OOM killer mata contenedores al
+# azar (sobre todo durante el "docker compose build" con Maven) y el BFF
+# responde 502/504 porque ms-login/ms-user/ms-workorders no estan arriba.
+# Crea un swapfile persistente una sola vez; si ya hay swap no hace nada.
+SWAP_SIZE_MB="${SWAP_SIZE_MB:-4096}"
+ensure_swap() {
+  if [ -n "$(swapon --noheadings --show=NAME 2>/dev/null)" ]; then
+    echo "==> Swap activa: $(free -m | awk '/^Swap/ {print $2}') MB"
+    return 0
+  fi
+  if ! sudo -n true 2>/dev/null; then
+    echo "AVISO: sin sudo no se puede crear swap; la instancia puede quedarse sin memoria" >&2
+    return 0
+  fi
+  local avail
+  avail="$(df -Pm / | awk 'NR==2 {print $4}')"
+  if [ "$avail" -lt $((SWAP_SIZE_MB + 2048)) ]; then
+    echo "AVISO: solo ${avail} MB libres en disco, no se crea swap (correr 'docker system prune -af')" >&2
+    return 0
+  fi
+  echo "==> Creando swap de ${SWAP_SIZE_MB} MB en /swapfile"
+  if [ ! -f /swapfile ]; then
+    sudo -n fallocate -l "${SWAP_SIZE_MB}M" /swapfile \
+      || sudo -n dd if=/dev/zero of=/swapfile bs=1M count="$SWAP_SIZE_MB" status=none
+  fi
+  sudo -n chmod 600 /swapfile
+  sudo -n mkswap /swapfile >/dev/null
+  sudo -n swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo -n tee -a /etc/fstab >/dev/null
+  sudo -n sysctl -q -w vm.swappiness=10
+  free -m
+}
+
 # Espera a que los servicios con Oracle terminen de arrancar. Un ORA- en el
 # arranque suele ser transitorio (Autonomous DB despertando o varios handshakes
 # TLS a la vez) y el contenedor se reinicia solo (restart: unless-stopped), asi
@@ -175,6 +209,7 @@ fi
 echo "==> Objetivo: $TARGET"
 
 remove_duckdns_cron
+ensure_swap
 
 for service in $BUILD_LIST; do
   echo "==> Actualizando $service"

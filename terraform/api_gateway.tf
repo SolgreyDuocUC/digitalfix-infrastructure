@@ -34,7 +34,7 @@ resource "aws_apigatewayv2_api" "digitalfix_gw" {
       "http://localhost:4200"
     ]
     allow_methods = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
-    allow_headers = ["authorization", "content-type"]
+    allow_headers = ["authorization", "content-type", "accept", "origin", "x-requested-with"]
     max_age       = 300
   }
 }
@@ -113,6 +113,31 @@ resource "aws_apigatewayv2_route" "public_servicios" {
 resource "aws_apigatewayv2_route" "public_repuestos" {
   api_id             = aws_apigatewayv2_api.digitalfix_gw.id
   route_key          = "GET /api/catalog/repuestos"
+  target             = "integrations/${aws_apigatewayv2_integration.bff_exact.id}"
+  authorization_type = "NONE"
+}
+
+# Preflight CORS: sin esta ruta, OPTIONS cae en "ANY /{proxy+}" y el Authorizer
+# responde 401 (el navegador no envía token en el preflight) -> error CORS en Angular.
+# Con cors_configuration activo, API Gateway responde el preflight por sí mismo.
+resource "aws_apigatewayv2_route" "cors_preflight" {
+  api_id             = aws_apigatewayv2_api.digitalfix_gw.id
+  route_key          = "OPTIONS /{proxy+}"
+  target             = "integrations/${aws_apigatewayv2_integration.bff_proxy.id}"
+  authorization_type = "NONE"
+}
+
+# Regiones y comunas: el BFF las sirve sin token (formulario del portal de clientes)
+resource "aws_apigatewayv2_route" "public_regiones" {
+  api_id             = aws_apigatewayv2_api.digitalfix_gw.id
+  route_key          = "GET /api/regiones"
+  target             = "integrations/${aws_apigatewayv2_integration.bff_exact.id}"
+  authorization_type = "NONE"
+}
+
+resource "aws_apigatewayv2_route" "public_regiones_proxy" {
+  api_id             = aws_apigatewayv2_api.digitalfix_gw.id
+  route_key          = "GET /api/regiones/{proxy+}"
   target             = "integrations/${aws_apigatewayv2_integration.bff_exact.id}"
   authorization_type = "NONE"
 }
