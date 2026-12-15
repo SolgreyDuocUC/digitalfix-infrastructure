@@ -101,6 +101,8 @@ services:
     ports:
       - "127.0.0.1:${ZOOKEEPER_1_PORT:-2181}:2181"
     environment:
+      # Heap acotado al mem_limit (la imagen trae -Xmx512M por defecto -> OOMKilled con 256m).
+      KAFKA_HEAP_OPTS: ${ZOOKEEPER_HEAP_OPTS:--Xms64m -Xmx128m}
       ZOOKEEPER_SERVER_ID: 1
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
@@ -132,6 +134,8 @@ services:
     ports:
       - "127.0.0.1:${ZOOKEEPER_2_PORT:-2182}:2181"
     environment:
+      # Heap acotado al mem_limit (la imagen trae -Xmx512M por defecto -> OOMKilled con 256m).
+      KAFKA_HEAP_OPTS: ${ZOOKEEPER_HEAP_OPTS:--Xms64m -Xmx128m}
       ZOOKEEPER_SERVER_ID: 2
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
@@ -163,6 +167,8 @@ services:
     ports:
       - "127.0.0.1:${ZOOKEEPER_3_PORT:-2183}:2181"
     environment:
+      # Heap acotado al mem_limit (la imagen trae -Xmx512M por defecto -> OOMKilled con 256m).
+      KAFKA_HEAP_OPTS: ${ZOOKEEPER_HEAP_OPTS:--Xms64m -Xmx128m}
       ZOOKEEPER_SERVER_ID: 3
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
@@ -202,6 +208,8 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_1_PORT:-9094}:9094"
     environment:
+      # Heap acotado al mem_limit (la imagen trae -Xmx1G por defecto -> OOMKilled con 384m).
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx224m}
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9094
@@ -247,6 +255,8 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_2_PORT:-9095}:9095"
     environment:
+      # Heap acotado al mem_limit (la imagen trae -Xmx1G por defecto -> OOMKilled con 384m).
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx224m}
       KAFKA_BROKER_ID: 2
       KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9095
@@ -292,6 +302,8 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_3_PORT:-9096}:9096"
     environment:
+      # Heap acotado al mem_limit (la imagen trae -Xmx1G por defecto -> OOMKilled con 384m).
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms128m -Xmx224m}
       KAFKA_BROKER_ID: 3
       KAFKA_ZOOKEEPER_CONNECT: zookeeper-1:2181,zookeeper-2:2181,zookeeper-3:2181
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9096

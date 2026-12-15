@@ -82,12 +82,17 @@ check_wallet() {
   case "$service" in
     ms-login|ms-user|ms-catalog|ms-workorders|ms-report)
       wallet="$BASE_DIR/digitalfix-$service/wallet/tnsnames.ora"
-      if [ ! -f "$wallet" ]; then
+      if ! sudo -n test -f "$wallet" 2>/dev/null && [ ! -f "$wallet" ]; then
         echo "ERROR: falta el wallet de Oracle en $wallet" >&2
         exit 1
       fi
       # Los contenedores corren sin root: el wallet montado debe ser legible.
-      chmod -R a+rX "$(dirname "$wallet")"
+      # Si la carpeta quedó con otro dueño (p. ej. copiada con sudo o creada por
+      # Docker al montarla), se recupera con sudo antes de ajustar permisos.
+      if ! chmod -R a+rX "$(dirname "$wallet")" 2>/dev/null; then
+        sudo -n chown -R "$(id -u):$(id -g)" "$(dirname "$wallet")"
+        chmod -R a+rX "$(dirname "$wallet")"
+      fi
       stat -c "    wallet %a %U %n" "$wallet"
       ;;
   esac
@@ -198,8 +203,11 @@ done
 
 # Compose solo recrea los contenedores con imagen o configuracion distinta.
 echo "==> Levantando el backend"
+# --remove-orphans: borra contenedores de servicios que ya no existen en el
+# compose (p. ej. el Kafka de un nodo "digitalfix-kafka"), que si no siguen
+# ocupando puertos como 127.0.0.1:9094 y cortan el arranque a la mitad.
 # shellcheck disable=SC2086
-docker compose up -d $INFRA_SERVICES $BACKEND_SERVICES
+docker compose up -d --remove-orphans $INFRA_SERVICES $BACKEND_SERVICES
 
 docker image prune -f
 docker compose ps
